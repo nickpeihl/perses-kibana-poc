@@ -12,7 +12,6 @@ It starts:
 ### Run it
 
 ```bash
-cd ~/Development/Elastic/playground-demos/perses-kibana-demo
 docker compose up -d --build
 ```
 

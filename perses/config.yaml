@@ -1,0 +1,21 @@
+security:
+  enable_auth: false
+  readonly: false
+  cookie:
+    same_site: lax
+    secure: false
+
+database:
+  file:
+    folder: /var/lib/perses/local_db
+    extension: yaml
+    case_sensitive: false
+
+provisioning:
+  interval: 5s
+
+plugin:
+  path: /var/lib/perses/plugins
+  archive_paths:
+    - /var/lib/perses/plugins-archive
+

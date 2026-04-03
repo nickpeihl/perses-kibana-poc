@@ -1,0 +1,19 @@
+kind: Datasource
+metadata:
+    name: local_elasticsearch
+    createdAt: 2026-04-03T13:44:13.795732Z
+    updatedAt: 2026-04-03T13:44:13.795732Z
+    version: 0
+    project: foo
+spec:
+    default: true
+    plugin:
+        kind: ElasticsearchDatasource
+        spec:
+            proxy:
+                kind: HTTPProxy
+                spec:
+                    allowedEndpoints:
+                        - endpointPattern: /_query
+                          method: POST
+                    url: http://elasticsearch:9200

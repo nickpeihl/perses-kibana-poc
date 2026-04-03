@@ -1,0 +1,220 @@
+kind: Dashboard
+metadata:
+    name: logs-web-traffic
+    createdAt: 2026-04-03T18:11:52.135781427Z
+    updatedAt: 2026-04-03T18:11:52.135781427Z
+    version: 0
+    project: foo
+spec:
+    display:
+        name: '[Logs] Web Traffic'
+        description: Analyze mock web traffic log data for Elastic's website
+    panels:
+        panel_1:
+            kind: Panel
+            spec:
+                display:
+                    name: Metric
+                plugin:
+                    kind: StatChart
+                    spec:
+                        calculation: last
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: FROM kibana_sample_data_logs | STATS COUNT_DISTINCT(clientip) | RENAME `COUNT_DISTINCT(clientip)` as `Unique Visitors`
+        panel_2:
+            kind: Panel
+            spec:
+                display:
+                    name: Metric
+                plugin:
+                    kind: StatChart
+                    spec:
+                        calculation: last
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: FROM kibana_sample_data_logs | STATS COUNT(*) | RENAME `COUNT(*)` as `Visits`
+        panel_3:
+            kind: Panel
+            spec:
+                display:
+                    name: Metric
+                plugin:
+                    kind: StatChart
+                    spec:
+                        calculation: last
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: |-
+                                    FROM kibana_sample_data_logs
+                                    | EVAL type = CASE(TO_INTEGER(response.keyword) >= 500, "5xx", "Other")
+                                    | STATS count = COUNT(*) by type
+                                    | EVAL count_5xx = CASE(type == "5xx", count), count_rest = CASE(type == "Other", count)
+                                    | DROP count, type
+                                    | STATS count_5xx = MAX(count_5xx), count_rest = MAX(count_rest)
+                                    | EVAL percentage = ROUND(count_5xx / TO_DOUBLE(count_5xx + count_rest), 3)
+                                    | RENAME percentage as `HTTP 5xx (%)`
+                                    | DROP count_5xx, count_rest
+        panel_4:
+            kind: Panel
+            spec:
+                display:
+                    name: count_4xx & count_rest & HTTP 4xx of (empty)
+                plugin:
+                    kind: StatChart
+                    spec:
+                        calculation: last
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: |-
+                                    FROM kibana_sample_data_logs
+                                    | EVAL type = CASE(TO_INTEGER(response.keyword) >= 400 and TO_INTEGER(response.keyword) < 500, "4xx", "Other")
+                                    | STATS count = COUNT(*) by type
+                                    | EVAL count_4xx = CASE(type == "4xx", count), count_rest = CASE(type == "Other", count)
+                                    | DROP count, type
+                                    | STATS count_4xx = MAX(count_4xx), count_rest = MAX(count_rest)
+                                    | EVAL percentage = ROUND(count_4xx / TO_DOUBLE(count_4xx + count_rest), 3)
+                                    | RENAME percentage as `HTTP 4xx (%)`
+                                    | DROP count_4xx, count_rest
+        panel_5:
+            kind: Panel
+            spec:
+                display:
+                    name: SUM(bytes) & Unique Visits (Total - MB) & Bytes(Total) of Type
+                plugin:
+                    kind: Table
+                    spec: {}
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: |-
+                                    FROM kibana_sample_data_logs
+                                    | SORT @timestamp
+                                    | EVAL t = now()
+                                    | EVAL buckets = CASE(timestamp <= t AND timestamp >= t - 1 hour, "Last hour", "Other")
+                                    | STATS sum = SUM(bytes), count = COUNT_DISTINCT(clientip) by buckets, extension.keyword
+                                    | EVAL sum_last_hour = CASE(buckets == "Last hour", sum), sum_rest = CASE(buckets == "Other", sum), count_last_hour = CASE(buckets == "Last hour", count), count_rest = CASE(buckets == "Other", count)
+                                    | STATS sum_last_hour = MAX(sum_last_hour), sum_rest = MAX(sum_rest), count_last_hour = MAX(count_last_hour), count_rest = MAX(count_rest) by buckets, extension.keyword
+                                    | EVAL total_bytes = TO_DOUBLE(COALESCE(sum_last_hour, 0::LONG) + COALESCE(sum_rest, 0::LONG))
+                                    | EVAL total_visits = TO_DOUBLE(COALESCE(count_last_hour, 0::LONG) + COALESCE(count_rest, 0::LONG))
+                                    | KEEP count_last_hour, total_visits, total_bytes, sum_last_hour, extension.keyword
+                                    | STATS count_last_hour = SUM(count_last_hour), total_visits  = SUM(total_visits), bytes_transform = SUM(total_bytes), bytes_transform_last_hour = SUM(sum_last_hour) BY extension.keyword
+                                    | RENAME total_visits as `Unique Visits (Total)`, count_last_hour as `Unique Visits (Last hour)`, bytes_transform as `Bytes(Total)`, bytes_transform_last_hour as `Bytes(Last hour)`, extension.keyword as `Type`
+                                    | SORT `Unique Visits (Total)` DESC
+        panel_6:
+            kind: Panel
+            spec:
+                display:
+                    name: '[Logs] Bytes distribution'
+                plugin:
+                    kind: TimeSeriesChart
+                    spec: {}
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: |-
+                                    FROM kibana_sample_data_logs
+                                    | INLINE STATS total_visits = COUNT()
+                                    | STATS visits = COUNT() by bytes_bucket = bucket(bytes, 1000, 0, 100000), total_visits
+                                    | RENAME bytes_bucket as bytes
+                                    | EVAL percentage = (TO_DOUBLE(visits) / total_visits)
+                                    | EVAL percentage = ROUND(percentage, 3)
+                                    | DROP total_visits, visits
+        panel_7:
+            kind: Panel
+            spec:
+                display:
+                    name: '[Logs] Errors by host'
+                plugin:
+                    kind: Table
+                    spec: {}
+                queries:
+                    - kind: TimeSeriesQuery
+                      spec:
+                        plugin:
+                            kind: ElasticsearchESQLQuery
+                            spec:
+                                query: |-
+                                    FROM kibana_sample_data_logs
+                                    | KEEP bytes, clientip, url.keyword, response.keyword
+                                    | EVAL type = CASE(TO_INTEGER(response.keyword) >= 400 and TO_INTEGER(response.keyword) < 500, "4xx", TO_INTEGER(response.keyword) >= 500, "5xx", "Other")
+                                    | STATS Visits = COUNT(), Unique = COUNT_DISTINCT(clientip), p95 = percentile(bytes, 95), median = median(bytes) by type, url.keyword
+                                    | EVAL count_4xx = CASE(type == "4xx", Visits), count_5xx = CASE(type == "5xx", Visits), count_rest =  CASE(type == "Other", Visits)
+                                    | STATS count_4xx = SUM(count_4xx), count_5xx  = SUM(count_5xx), count_rest = SUM(count_rest), Unique = SUM(Unique),`95th percentile of bytes` = MAX(p95), `Median of bytes` = MAX(median), Visits = SUM(Visits) BY url.keyword
+                                    | EVAL count_4xx = COALESCE(count_4xx, 0::LONG), count_5xx = COALESCE(count_5xx, 0::LONG), count_rest = COALESCE(count_rest, 0::LONG)
+                                    | EVAL total_records = TO_DOUBLE(count_4xx + count_5xx + count_rest)
+                                    | EVAL percentage_4xx = count_4xx / total_records, percentage_5xx = count_5xx / total_records
+                                    | EVAL percentage_4xx = ROUND(percentage_4xx, 3)
+                                    | EVAL percentage_5xx = ROUND(percentage_5xx, 3)
+                                    | DROP count_4xx, count_rest, total_records
+                                    | SORT percentage_5xx DESC
+                                    | RENAME percentage_4xx as `HTTP 4xx`, percentage_5xx as `HTTP 5xx`
+    layouts:
+        - kind: Grid
+          spec:
+            items:
+                - x: 36
+                  "y": 0
+                  width: 12
+                  height: 7
+                  content:
+                    $ref: '#/spec/panels/panel_1'
+                - x: 24
+                  "y": 0
+                  width: 12
+                  height: 7
+                  content:
+                    $ref: '#/spec/panels/panel_2'
+                - x: 36
+                  "y": 7
+                  width: 12
+                  height: 7
+                  content:
+                    $ref: '#/spec/panels/panel_3'
+                - x: 24
+                  "y": 7
+                  width: 12
+                  height: 7
+                  content:
+                    $ref: '#/spec/panels/panel_4'
+                - x: 0
+                  "y": 47
+                  width: 24
+                  height: 13
+                  content:
+                    $ref: '#/spec/panels/panel_5'
+                - x: 24
+                  "y": 47
+                  width: 24
+                  height: 13
+                  content:
+                    $ref: '#/spec/panels/panel_6'
+                - x: 0
+                  "y": 60
+                  width: 48
+                  height: 19
+                  content:
+                    $ref: '#/spec/panels/panel_7'
+    duration: 1h

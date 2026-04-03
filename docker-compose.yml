@@ -1,0 +1,41 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.2
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports:
+      - '19200:9200'
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s http://127.0.0.1:9200 >/dev/null || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  seed_es:
+    image: curlimages/curl:8.12.1
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    volumes:
+      - ./scripts/seed_es.sh:/seed_es.sh:ro
+    entrypoint: ['sh', '/seed_es.sh']
+
+  perses:
+    build:
+      context: ./perses
+    depends_on:
+      seed_es:
+        condition: service_completed_successfully
+    ports:
+      - '8080:8080'
+    environment:
+      - LOG_LEVEL=info
+    volumes:
+      - ./perses/config.yaml:/etc/perses/config.yaml:ro
+      - ./perses/seed/local_db:/var/lib/perses/local_db
+      - ./perses/plugins-archive:/var/lib/perses/plugins-archive:ro
+

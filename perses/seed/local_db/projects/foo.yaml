@@ -1,0 +1,9 @@
+kind: Project
+metadata:
+    name: foo
+    createdAt: 2026-04-03T13:23:45.697047Z
+    updatedAt: 2026-04-03T13:23:45.697047Z
+    version: 0
+spec:
+    display:
+        name: foo
